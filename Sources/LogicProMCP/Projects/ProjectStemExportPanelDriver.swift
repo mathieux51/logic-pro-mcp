@@ -499,6 +499,15 @@ final class AXSurface: ProjectStemExportPanelDriver.Surface, @unchecked Sendable
         case let .success(.some(listedDirectory)):
             startingDirectory = listedDirectory
         case .success(nil):
+            // Fork: Go to Folder (⇧⌘G) to the parent first, as a person would. The browser listing
+            // read below is what confirms it; a typed path that did not land falls through to the
+            // sidebar walk unchanged.
+            let parent = target.deletingLastPathComponent().standardizedFileURL.path
+            if goToFolder(parent), case let .success(.some(listed)) = deepestListedAncestor(of: wanted, in: panel),
+               listed == parent {
+                startingDirectory = listed
+                break
+            }
             guard let volume = volume(containing: target) else {
                 return .refused("stem_destination_volume_unresolvable")
             }
@@ -534,6 +543,26 @@ final class AXSurface: ProjectStemExportPanelDriver.Surface, @unchecked Sendable
             }
         }
         return .selected
+    }
+
+    /// Types `path` into the open panel's Go to Folder sheet. Returns whether the keystrokes ran;
+    /// it proves nothing about where the panel went, so callers confirm with a listing read.
+    private func goToFolder(_ path: String) -> Bool {
+        let escaped = path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let script = """
+        tell application "System Events" to tell process "Logic Pro"
+          keystroke "g" using {command down, shift down}
+          delay 0.6
+          keystroke "\(escaped)"
+          delay 0.4
+          key code 36
+          delay 1.0
+        end tell
+        """
+        guard case let .completed(output) = BoundedProcessRunner.run(
+            executable: "/usr/bin/osascript", arguments: ["-e", script], timeout: 10
+        ) else { return false }
+        return output.exitCode == 0
     }
 
     func listViewSelectionConfirms(_ path: String) -> Bool {
