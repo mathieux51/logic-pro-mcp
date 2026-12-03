@@ -35,8 +35,14 @@ extension AccessibilityChannel {
     /// The name an insert slot SHOWS when it is not the plug-in's full name. Measured, never guessed:
     /// Logic 13.0 (ko) shows Pitch Correction as `PitchCor` in the slot and in the Mixer's AX group
     /// description. A plug-in not listed here is read back under its full name.
+    /// Logic 13.0 (7801, en-US) short labels, read back from live inserts on 2026-12-03.
     static let slotDisplayNames: [String: [String]] = [
         "Pitch Correction": ["PitchCor"],
+        "Multipressor": ["Multipr"],
+        "Linear Phase EQ": ["Linear EQ"],
+        "Stereo Spread": ["Spread"],
+        "Adaptive Limiter": ["AdLimit"],
+        "Space Designer": ["Space D"],
     ]
 
     /// A stock Audio FX name to its menu paths, built from measured data (PluginInsertMenuCanon).

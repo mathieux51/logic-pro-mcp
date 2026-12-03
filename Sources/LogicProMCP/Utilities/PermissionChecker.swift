@@ -504,4 +504,28 @@ enum PermissionChecker {
             return .notVerifiable
         }
     }
+
+    /// Ask macOS for Automation of Logic Pro and System Events on behalf of this binary, showing
+    /// the system consent prompt when no decision exists yet. Only `--request-permissions` calls
+    /// this; every other path stays nonprompting. A target that is not running cannot be asked,
+    /// so System Events is launched in the background first and Logic Pro must already be open.
+    static func requestAutomation(
+        bundleIDs: [String] = ["com.apple.logic10", "com.apple.systemevents"]
+    ) -> [(String, Bool)] {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systemevents").isEmpty,
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systemevents") {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            let launched = DispatchSemaphore(value: 0)
+            NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in launched.signal() }
+            _ = launched.wait(timeout: .now() + 5)
+        }
+        return bundleIDs.map { bundleID in
+            let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
+            let status = AEDeterminePermissionToAutomateTarget(
+                target.aeDesc, typeWildCard, typeWildCard, true
+            )
+            return (bundleID, status == noErr)
+        }
+    }
 }
