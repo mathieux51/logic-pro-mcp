@@ -223,8 +223,8 @@ actor MCUChannel: Channel {
         }
     }
 
-    private let transport: any MCUTransportProtocol
-    private let cache: StateCache
+    let transport: any MCUTransportProtocol
+    let cache: StateCache
     private let feedbackParser: MCUFeedbackParser
     private let axReadback: AXReadback?
     /// Whether an automation press is followed by reads of Logic's modal set (#1077).
@@ -495,6 +495,8 @@ actor MCUChannel: Channel {
             return await executeStripButton(.select, operation: operation, params: params)
         case "mixer.set_plugin_param":
             return .error("Use plugin.set_param via the Scripter channel for deterministic plugin parameter control")
+        case "mixer.mcu_plugin_param":
+            return await executeMCUPluginParam(params)
         case "track.set_automation":
             return await executeAutomation(params)
         default:
@@ -794,7 +796,7 @@ actor MCUChannel: Channel {
     /// bank-left walk and one bank-right, Logic auto-repeated both held bank buttons and redrew the
     /// LCD upper row between two windows every ~30 ms (443 SysEx frames in 3 s) from one TX triple
     /// per press; sending the release gave one redraw per press.
-    private func pressButton(_ function: MCUProtocol.ButtonFunction, strip: Int = 0) async {
+    func pressButton(_ function: MCUProtocol.ButtonFunction, strip: Int = 0) async {
         await transport.send(MCUProtocol.encodeButton(function, strip: strip, on: true))
         await transport.send(MCUProtocol.encodeButton(function, strip: strip, on: false))
     }

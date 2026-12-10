@@ -138,6 +138,8 @@ extension ChannelRouter {
         // #862: a bank move is an MCU verb and its only readback is the MCU LCD upper row, so
         // no other surface can carry it or prove it.
         "mixer.bank":                 [.mcu],
+        // Plug-in Edit view is a Mackie Control mode; its only readback is the MCU LCD.
+        "mixer.mcu_plugin_param":     [.mcu],
         "mixer.set_plugin_param":     [.scripter],  // public path narrowed to deterministic Scripter flow
         "plugin.insert":              [.accessibility],
 

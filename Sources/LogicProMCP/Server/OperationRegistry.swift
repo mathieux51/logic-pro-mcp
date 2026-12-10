@@ -18,6 +18,7 @@ enum OperationID: String, CaseIterable, Codable, Sendable, Hashable {
     case mixerSetPluginParam = "mixer.set_plugin_param"
     case mixerInsertPlugin = "mixer.insert_plugin"
     case mixerBank = "mixer.bank"
+    case mixerMCUPluginParam = "mixer.mcu_plugin_param"
     case mixerSetOutputVerified = "mixer.set_output_verified"
     case mixerGetOutputVerified = "mixer.get_output_verified"
     case mixerGetInputBusVerified = "mixer.get_input_bus_verified"
@@ -324,7 +325,7 @@ enum OperationRegistry {
         ],
         ToolID.logicMixer.rawValue: [
             "mixer.set_volume", "mixer.set_pan", "mixer.set_master_volume",
-            "mixer.set_plugin_param", "mixer.insert_plugin", "mixer.bank",
+            "mixer.set_plugin_param", "mixer.insert_plugin", "mixer.bank", "mixer.mcu_plugin_param",
             "mixer.set_output_verified", "mixer.get_output_verified", "mixer.get_input_bus_verified", "mixer.set_input_bus_verified", "mixer.get_send_destination_verified", "mixer.set_send_output_verified", "mixer.get_send_bypass_verified", "mixer.set_send_bypass_verified", "mixer.set_send_level_verified", "mixer.set_send_mode_verified",
         ],
         ToolID.logicNavigate.rawValue: [
@@ -388,7 +389,7 @@ enum OperationRegistry {
         ],
         ToolID.logicMixer.rawValue: [
             "set_volume", "set_pan", "set_master_volume", "set_plugin_param", "insert_plugin",
-            "bank", "set_output_verified", "get_output_verified", "get_input_bus_verified", "set_input_bus_verified", "get_send_destination_verified", "set_send_output_verified", "get_send_bypass_verified", "set_send_bypass_verified", "set_send_level_verified", "set_send_mode_verified",
+            "bank", "mcu_plugin_param", "set_output_verified", "get_output_verified", "get_input_bus_verified", "set_input_bus_verified", "get_send_destination_verified", "set_send_output_verified", "get_send_bypass_verified", "set_send_bypass_verified", "set_send_level_verified", "set_send_mode_verified",
         ],
         ToolID.logicNavigate.rawValue: [
             "goto_bar", "goto_marker", "create_marker", "delete_marker", "rename_marker",
@@ -607,6 +608,9 @@ enum OperationRegistry {
         // #862: relative banking on the Mackie Control surface. `direction` and `count` only --
         // no track target, because the operation moves the eight-strip window, not a strip.
         (.mixerBank, "bank", .none, .none, ["count", "direction"]),
+        // Plug-in parameter edit through Mackie Control Plug-in Edit view, addressed by MCU bank
+        // strip and insert slot. Without `value` it only reports the parameter pages.
+        (.mixerMCUPluginParam, "mcu_plugin_param", .none, .none, ["choice", "insert", "param", "strip", "tolerance", "value"]),
         // #291 R2: one strip's output to one exact destination, read back from the same strip.
         // Target-bearing (`target_ref` from logic://tracks or logic://mixer, or `track`), and a
         // reversible write -- the reply carries the observed `before` -- so it joins the
@@ -642,7 +646,9 @@ enum OperationRegistry {
             // and owned acquisitions. The selected-output path additionally
             // scans and rechecks the complete protected Mixer footprint; #291's
             // 32-track/38-strip run measured 177s before its verified State A.
-            deadline: entry.0 == .mixerSetOutputVerified ? .long
+            // An MCU plug-in edit walks insert slots and parameter pages, then turns a V-Pot one
+            // redraw-confirmed tick at a time (up to 600 ticks).
+            deadline: [.mixerSetOutputVerified, .mixerMCUPluginParam].contains(entry.0) ? .long
                 : [.mixerSetInputBusVerified, .mixerSetSendOutputVerified,
                    .mixerSetSendLevelVerified, .mixerSetSendModeVerified].contains(entry.0) ? .medium : .short,
             availability: .defaultInstall,

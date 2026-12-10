@@ -62,10 +62,26 @@ struct MCUProtocol {
         case click = 0x59
         case soloGlobal = 0x5A
 
+        // V-Pot push (offset per strip 0-7): opens an insert from Plug-in Channel view.
+        case vpotSelect = 0x20       // 0x20-0x27
+
+        // Plug-in Edit view navigation: Left/Right page parameters, Up/Down change insert slot.
+        case nameValue = 0x34
+        case cursorUp = 0x60
+        case cursorDown = 0x61
+        case cursorLeft = 0x62
+        case cursorRight = 0x63
+
+        // Modifiers. Held CMD/ALT puts the V-Pots in fine (high-resolution) mode.
+        case shift = 0x46
+        case option = 0x47
+        case control = 0x48
+        case cmdAlt = 0x49
+
         /// Whether this function uses strip offset (0-7)
         var isStripRelative: Bool {
             switch self {
-            case .recArm, .solo, .mute, .select: return true
+            case .recArm, .solo, .mute, .select, .vpotSelect: return true
             default: return false
             }
         }
@@ -146,6 +162,7 @@ struct MCUProtocol {
         if note >= 0x08 && note <= 0x0F { return (.solo, Int(note - 0x08)) }
         if note >= 0x10 && note <= 0x17 { return (.mute, Int(note - 0x10)) }
         if note >= 0x18 && note <= 0x1F { return (.select, Int(note - 0x18)) }
+        if note >= 0x20 && note <= 0x27 { return (.vpotSelect, Int(note - 0x20)) }
 
         // Global buttons
         if let function = ButtonFunction(rawValue: note) {

@@ -219,6 +219,14 @@ extension OperationRegistry {
             "mixer.bank": .init(params: ["direction": .enforced(.scalar, .string("right"), allowed: MixerDispatcher.bankDirections),
                                          "count": index(1)],
                                 required: [["direction"]]),
+            "mixer.mcu_plugin_param": .init(params: [
+                "insert": index(),
+                "param": .unconstrained("read as text and matched against the MCU LCD parameter names", sample: .string("Threshold")),
+                "value": .enforced(.number, .double(0)),
+                "tolerance": .enforced(.number, .double(0.1)),
+                "strip": index(),
+                "choice": .unconstrained("read as text and matched against the parameter's displayed list values", sample: .string("Hall")),
+            ], required: [["insert"]]),
             "mixer.insert_plugin": .init(params: [
                 "track": index(), "track_index": index(), "index": index(),
                 "slot": index(), "insert": index(),

@@ -1006,6 +1006,8 @@ private func operationTraceCoverageParams(
         return ["value": .double(0.5)]
     case .mixerBank:
         return ["direction": .string("right")]
+    case .mixerMCUPluginParam:
+        return ["insert": .int(0)]
     case .mixerSetOutputVerified:
         return ["track": .int(0), "destination": .object(["kind": .string("bus"), "number": .int(1)])]
     case .mixerSetInputBusVerified:

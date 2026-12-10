@@ -122,6 +122,7 @@ struct OperationCatalogTests {
         .mixerSetSendModeVerified: ["ordinal", "mode", "expected_current"],
         .mixerSetMasterVolume: ["value", "volume"],
         .mixerBank: ["count", "direction"],
+        .mixerMCUPluginParam: ["choice", "insert", "param", "strip", "tolerance", "value"],
         .mixerSetPluginParam: ["insert", "param", "value"],
         .mixerInsertPlugin: [
             // #871 `configuration` (and its alias) name the CHANNEL CONFIGURATION, used only when

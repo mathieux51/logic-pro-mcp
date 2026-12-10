@@ -234,6 +234,9 @@ actor StateCache {
     /// by comparing this number across the press: unchanged means Logic did not redraw, whatever
     /// the row says. Lower-row writes do not count — the lower row shows values, not the window.
     private(set) var mcuUpperRowWriteSequence: UInt64 = 0
+    /// Lower-row counterpart: Plug-in Edit view shows parameter VALUES on the lower row, so a
+    /// V-Pot tick is confirmed by this number moving, whatever the redrawn text says.
+    private(set) var mcuLowerRowWriteSequence: UInt64 = 0
     private var projectEpoch: UInt64 = 0
     private var tracksProjectIdentity: ProjectIdentity?
     private var regionsProjectIdentity: ProjectIdentity?
@@ -1063,11 +1066,24 @@ actor StateCache {
     func updateMCUDisplayRow(upper: Bool, text: String, offset: Int) {
         if upper {
             var row = Array(mcuDisplay.upperRow)
+            var spill = Array(mcuDisplay.lowerRow)
+            var spilled = false
             for (i, ch) in text.enumerated() {
                 let pos = offset + i
-                if pos < row.count { row[pos] = ch }
+                if pos < row.count {
+                    row[pos] = ch
+                } else if pos - row.count < spill.count {
+                    // One SysEx may write past the upper row's 56 characters: the display is one
+                    // 112-character buffer and Logic redraws Plug-in Edit view values this way.
+                    spill[pos - row.count] = ch
+                    spilled = true
+                }
             }
             mcuDisplay.upperRow = String(row)
+            if spilled {
+                mcuDisplay.lowerRow = String(spill)
+                mcuLowerRowWriteSequence &+= 1
+            }
             // Counted even when the bytes did not change: a redraw with identical names is
             // still a redraw, and the caller decides what an unchanged row means.
             mcuUpperRowWriteSequence &+= 1
@@ -1078,7 +1094,13 @@ actor StateCache {
                 if pos >= 0 && pos < row.count { row[pos] = ch }
             }
             mcuDisplay.lowerRow = String(row)
+            mcuLowerRowWriteSequence &+= 1
         }
+    }
+
+    /// Both LCD rows with their write counters, read in one actor hop.
+    func mcuDisplaySnapshot() -> (upper: String, lower: String, upperSequence: UInt64, lowerSequence: UInt64) {
+        (mcuDisplay.upperRow, mcuDisplay.lowerRow, mcuUpperRowWriteSequence, mcuLowerRowWriteSequence)
     }
 
     // MARK: - Tool access tracking

@@ -30,6 +30,7 @@ struct OperationRegistryTests {
         (.mixerSetPluginParam, "set_plugin_param"),
         (.mixerInsertPlugin, "insert_plugin"),
         (.mixerBank, "bank"),
+        (.mixerMCUPluginParam, "mcu_plugin_param"),
         (.mixerSetOutputVerified, "set_output_verified"),
         (.mixerGetOutputVerified, "get_output_verified"),
         (.mixerGetInputBusVerified, "get_input_bus_verified"),
@@ -59,7 +60,7 @@ struct OperationRegistryTests {
     ]
 
     private static func mixerDeadline(_ id: OperationID) -> Double {
-        if id == .mixerSetOutputVerified { return 300 }
+        if id == .mixerSetOutputVerified || id == .mixerMCUPluginParam { return 300 }
         return [.mixerSetInputBusVerified, .mixerSetSendOutputVerified,
                 .mixerSetSendLevelVerified, .mixerSetSendModeVerified].contains(id) ? 90 : 25
     }
@@ -195,7 +196,7 @@ struct OperationRegistryTests {
             #expect(spec.target == (targetBearingCommands.contains(command) ? .acceptsStableTarget : .none))
             #expect(spec.verification == .readbackRequired)
             #expect(spec.retry == .neverAutomatic)
-            let expectedDeadline: DeadlineClass = id == .mixerSetOutputVerified
+            let expectedDeadline: DeadlineClass = [.mixerSetOutputVerified, .mixerMCUPluginParam].contains(id)
                 ? .long
                 : [OperationID.mixerSetInputBusVerified, .mixerSetSendOutputVerified,
                    .mixerSetSendLevelVerified, .mixerSetSendModeVerified].contains(id) ? .medium : .short
@@ -209,7 +210,7 @@ struct OperationRegistryTests {
     func mixerLegacyParity() {
         #expect(OperationRegistry.mutatingCommands(tool: .logicMixer) == Set(Self.mixerCommands.map(\.1)).subtracting(["get_output_verified", "get_input_bus_verified", "get_send_destination_verified", "get_send_bypass_verified"]))
         for (id, command) in Self.mixerCommands {
-            let expectedDeadline = id == .mixerSetOutputVerified
+            let expectedDeadline = [OperationID.mixerSetOutputVerified, .mixerMCUPluginParam].contains(id)
                 ? 300.0
                 : [OperationID.mixerSetInputBusVerified, .mixerSetSendOutputVerified,
                    .mixerSetSendLevelVerified, .mixerSetSendModeVerified].contains(id) ? 90.0 : 25.0
