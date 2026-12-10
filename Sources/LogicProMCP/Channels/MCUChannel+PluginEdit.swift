@@ -168,13 +168,13 @@ extension MCUChannel {
         var infoRow = (await displayRows())["upper"] ?? ""
         if !Self.isTrackInfoRow(infoRow) {
             _ = await pressAndWaitForRedraw(.nameValue)
-            infoRow = (await displayRows())["upper"] ?? ""
+            infoRow = await readableInfoRow()
         }
         for _ in 0..<4 {
             guard let open = Self.insertNumber(inInfoRow: infoRow), open != insert + 1 else { break }
             let step: MCUProtocol.ButtonFunction = open < insert + 1 ? .cursorDown : .cursorUp
             for _ in 0..<abs(insert + 1 - open) { _ = await pressAndWaitForRedraw(step) }
-            infoRow = (await displayRows())["upper"] ?? ""
+            infoRow = await readableInfoRow()
             extras["insert_corrected"] = true
         }
         _ = await pressAndWaitForRedraw(.nameValue)
@@ -499,6 +499,18 @@ extension MCUChannel {
             let overlay = now.upper.range(of: #"Pa\s*ge \d+/\d+"#, options: .regularExpression) != nil
             if Date().timeIntervalSince(quietSince) >= 0.25 && !overlay { return }
         }
+    }
+
+    /// The info row, once it names an insert. Logic briefly overlays the last-touched parameter's
+    /// full name on the upper row (measured 2026-12-10: "Lookahead" over `Ins.10`), so a read
+    /// during that overlay is retried for up to two seconds rather than refused.
+    private func readableInfoRow() async -> String {
+        var row = (await displayRows())["upper"] ?? ""
+        for _ in 0..<8 where Self.insertNumber(inInfoRow: row) == nil {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            row = (await displayRows())["upper"] ?? ""
+        }
+        return row
     }
 
     private func waitForLowerRedraw(after sequence: UInt64) async -> Bool {
