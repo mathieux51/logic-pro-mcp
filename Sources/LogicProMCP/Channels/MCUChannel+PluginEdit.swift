@@ -85,6 +85,11 @@ extension MCUChannel {
             await waitForQuietDisplay()
         }
 
+        // Start from Pan mode whatever an earlier call or a person left the surface in: pressing
+        // Plug-in while already in Plug-in Edit view does not return to Plug-in Channel view.
+        await leavePluginEdit()
+        await waitForQuietDisplay()
+
         // Enter Plug-in Channel view, then open the insert in Plug-in Edit view.
         guard await pressAndWaitForRedraw(.assignPlugin) else {
             for (k, v) in await mcuConnectionExtrasForPluginEdit() { extras[k] = v }
@@ -403,13 +408,14 @@ extension MCUChannel {
     }
 
     static func isTrackInfoRow(_ upper: String) -> Bool {
-        upper.hasPrefix("Track ") && upper.contains("Ins.")
+        upper.hasPrefix("Track ") && insertNumber(inInfoRow: upper) != nil
     }
 
-    /// The 1-based slot in `Track 1 "Acoustic Guitar" Ins.7 "Channel EQ (s/s)"`.
+    /// The 1-based slot in `Track 1 "Acoustic Guitar" Ins.7 "Channel EQ (s/s)"`. Logic spells it
+    /// `Insert 7` when the names leave room, so both forms are read.
     static func insertNumber(inInfoRow upper: String) -> Int? {
-        guard let range = upper.range(of: #"Ins\.(\d+)"#, options: .regularExpression) else { return nil }
-        return Int(upper[range].dropFirst(4))
+        guard let range = upper.range(of: #"Ins(?:\.|ert )\d+"#, options: .regularExpression) else { return nil }
+        return Int(upper[range].filter(\.isNumber))
     }
 
     /// Logic abbreviates names to fit seven characters ("Thresh", "Rel"), so a cell matches when

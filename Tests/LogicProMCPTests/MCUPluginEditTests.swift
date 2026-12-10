@@ -27,6 +27,7 @@ struct MCUPluginEditTests {
         let row = #"Track 1 "Acoustic Guitar" Ins.7 "Channel EQ (s/s)" P"#
         #expect(MCUChannel.isTrackInfoRow(row))
         #expect(MCUChannel.insertNumber(inInfoRow: row) == 7)
+        #expect(MCUChannel.insertNumber(inInfoRow: #"Track 1 "Gtr" Insert 6 "ChromaVerb (s/s)""#) == 6)
         #expect(MCUChannel.insertNumber(inInfoRow: "Gain   Bal") == nil)
     }
 
