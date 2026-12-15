@@ -37,7 +37,7 @@ final class MIDITrackExportPanel {
                 event.flags = spec.flags; events.append(event)
             }
             guard keys.isLogicFrontmost(), keys.focusedApplicationPID() == pid else { return false }
-            for event in events { event.post(tap: .cghidEventTap) }
+            for event in events { event.postToHIDIfLive() }
             return true
         })
     }

@@ -73,8 +73,8 @@ enum AXLogicProElements {
             let source = CGEventSource(stateID: .hidSystemState)
             let down = CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: true)
             let up = CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: false)
-            down?.post(tap: .cghidEventTap)
-            up?.post(tap: .cghidEventTap)
+            down?.postToHIDIfLive()
+            up?.postToHIDIfLive()
         }
 
         static let production = Runtime(

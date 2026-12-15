@@ -4572,11 +4572,11 @@ extension AccessibilityChannel {
         guard let src = CGEventSource(stateID: .hidSystemState) else { return }
         let returnVK: CGKeyCode = 0x24
         if let down = CGEvent(keyboardEventSource: src, virtualKey: returnVK, keyDown: true) {
-            down.post(tap: .cghidEventTap)
+            down.postToHIDIfLive()
         }
         usleep(20_000)
         if let up = CGEvent(keyboardEventSource: src, virtualKey: returnVK, keyDown: false) {
-            up.post(tap: .cghidEventTap)
+            up.postToHIDIfLive()
         }
     }
 

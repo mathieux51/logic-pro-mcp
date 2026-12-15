@@ -741,8 +741,8 @@ extension AccessibilityChannel {
         }
         down.flags = .maskCommand
         up.flags = .maskCommand
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        down.postToHIDIfLive()
+        up.postToHIDIfLive()
         return true
     }
 

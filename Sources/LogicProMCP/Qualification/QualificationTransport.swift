@@ -8113,7 +8113,7 @@ final class QualificationSubprocessSession: @unchecked Sendable {
         )
         process.executableURL = request.executableURL.standardizedFileURL
         process.currentDirectoryURL = request.executableURL.deletingLastPathComponent()
-        process.environment = environment
+        process.environment = LiveEffectGuard.childEnvironment(environment)
         process.standardInput = inputPipe
         process.standardOutput = outputPipe
         process.standardError = errorPipe

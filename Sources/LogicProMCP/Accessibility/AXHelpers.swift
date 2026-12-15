@@ -102,7 +102,8 @@ enum AXHelpers {
                 return isSettable.boolValue
             },
             setAttributeValue: { element, attribute, value in
-                AXUIElementSetAttributeValue(element, attribute as CFString, value) == .success
+                guard LiveEffectGuard.allow("AX set \(attribute)") else { return false }
+                return AXUIElementSetAttributeValue(element, attribute as CFString, value) == .success
             },
             children: { element in
                 var value: AnyObject?
@@ -113,7 +114,8 @@ enum AXHelpers {
                 return AXHelpers.decodeChildrenArray(value)
             },
             performAction: { element, action in
-                AXUIElementPerformAction(element, action as CFString) == .success
+                guard LiveEffectGuard.allow("AX \(action)") else { return false }
+                return AXUIElementPerformAction(element, action as CFString) == .success
             },
             childCount: { element in
                 var count: CFIndex = 0
@@ -150,6 +152,9 @@ enum AXHelpers {
                 return .success(value)
             },
             performActionResult: { element, action in
+                guard LiveEffectGuard.allow("AX \(action)") else {
+                    return .failure(AXStatusError(raw: AXError.apiDisabled.rawValue))
+                }
                 let status = AXUIElementPerformAction(element, action as CFString)
                 guard status == .success else {
                     return .failure(AXStatusError(raw: status.rawValue))

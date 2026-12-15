@@ -7189,8 +7189,8 @@ extension AccessibilityChannel {
         else { return false }
         down.flags = .maskCommand
         up.flags = .maskCommand
-        down.postToPid(pid)
-        up.postToPid(pid)
+        down.postToPidIfLive(pid)
+        up.postToPidIfLive(pid)
         return true
     }
 
@@ -7751,8 +7751,8 @@ extension AccessibilityChannel {
         guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: center, mouseButton: .left),
               let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: center, mouseButton: .left)
         else { return .postFailed }
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        down.postToHIDIfLive()
+        up.postToHIDIfLive()
         return .posted
     }
 
@@ -7766,8 +7766,8 @@ extension AccessibilityChannel {
         let source = CGEventSource(stateID: .combinedSessionState)
         if let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: center, mouseButton: .left),
            let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: center, mouseButton: .left) {
-            down.post(tap: .cghidEventTap)
-            up.post(tap: .cghidEventTap)
+            down.postToHIDIfLive()
+            up.postToHIDIfLive()
             return true
         }
         return false

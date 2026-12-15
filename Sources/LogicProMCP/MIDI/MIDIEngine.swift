@@ -99,6 +99,7 @@ actor MIDIEngine: CoreMIDIEngineProtocol {
                 }
             },
             sendMessage: { source, bytes in
+                guard LiveEffectGuard.allow("MIDI send") else { return noErr }
                 let bufferSize = max(
                     MemoryLayout<MIDIPacketList>.size,
                     MemoryLayout<MIDIPacketList>.size + bytes.count

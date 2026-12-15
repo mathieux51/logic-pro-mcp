@@ -34,6 +34,12 @@ enum BoundedProcessRunner {
         timeout: TimeInterval,
         outputLimitBytes: Int = defaultOutputLimitBytes
     ) -> Result {
+        // AppleScript, the bounce helper and `open` of Logic all act on the real Logic Pro.
+        let reachesLogic = executable.hasSuffix("/osascript")
+            || arguments.contains { $0.contains("logic_bounce") || $0.contains("Logic Pro") }
+        if reachesLogic, !LiveEffectGuard.allow("process \(executable)") {
+            return .spawnFailed("live effects are refused in this process (\(LiveEffectGuard.environmentKey))")
+        }
         let process = Process()
         let stdout = Pipe()
         let stderr = Pipe()

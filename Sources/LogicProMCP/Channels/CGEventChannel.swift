@@ -765,7 +765,7 @@ actor CGEventChannel: Channel {
             events.append(event)
         }
         for event in events {
-            event.postToPid(pid)
+            event.postToPidIfLive(pid)
         }
 
         Log.debug("Posted key \(keyCode) flags \(flags.rawValue) to PID \(pid)", subsystem: "cgEvent")

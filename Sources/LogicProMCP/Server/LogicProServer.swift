@@ -3,6 +3,7 @@ import Foundation
 import MCP
 
 private func emitMIDIPacket(to source: MIDIEndpointRef, bytes: [UInt8]) {
+    guard LiveEffectGuard.allow("MIDI send") else { return }
     let bufferSize = max(MemoryLayout<MIDIPacketList>.size, MemoryLayout<MIDIPacketList>.size + bytes.count)
     var buffer = [UInt8](repeating: 0, count: bufferSize)
     buffer.withUnsafeMutableBytes { rawBuf in

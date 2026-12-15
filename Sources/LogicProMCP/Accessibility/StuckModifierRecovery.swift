@@ -165,7 +165,7 @@ enum StuckModifierRecovery {
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
         post: (CGKeyCode) -> Bool = { keyCode in
             guard let clear = clearEvent(for: keyCode) else { return false }
-            clear.post(tap: .cghidEventTap)
+            clear.postToHIDIfLive()
             return true
         }
     ) -> [CGKeyCode] {

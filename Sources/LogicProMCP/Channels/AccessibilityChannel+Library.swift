@@ -167,7 +167,7 @@ extension AccessibilityChannel {
             )
             let durationMs = Int(Date().timeIntervalSince(scanStart) * 1000)
             // 7. Dismiss menu
-            _ = AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+            _ = AXHelpers.performAction(menu, kAXCancelAction as String)
             // 8. Compute counts
             let counts = AccessibilityChannel.countNodes(root)
             // 9. Build minimal cache (no persistence in this minimal handler)
@@ -196,7 +196,7 @@ extension AccessibilityChannel {
             }
             return .success(s)
         } catch PluginError.menuMutated {
-            _ = AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+            _ = AXHelpers.performAction(menu, kAXCancelAction as String)
             return .error("Plugin menu mutated mid-scan; aborted")
         } catch PluginError.focusLost {
             return .error("Logic Pro lost focus mid-scan")

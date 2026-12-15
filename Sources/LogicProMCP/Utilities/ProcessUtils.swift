@@ -27,6 +27,7 @@ enum ProcessUtils {
                     || ProcessUtils.logicProPIDViaProcessList() != nil
             },
             activateLogicPro: {
+                guard LiveEffectGuard.allow("activate Logic Pro") else { return false }
                 guard let app = ProcessUtils.logicProApp() else {
                     return ProcessUtils.activateLogicProViaAppleScript()
                 }
