@@ -24,9 +24,10 @@ def _window_metrics_logic_process(body: str, timeout_sec=logic_bounce.OSA_TIMEOU
 def _ui_events_with_staged_artifact(staging_dir: str, typed_name):
     def fake_ui_events(*commands):
         for command in commands:
-            if command.startswith("t:"):
+            # The name, not the Cmd+A / Cmd+Shift+G letters or the Go to Folder path.
+            if command.startswith("t:") and command[2:] not in ("a", "g") and not command[2:].startswith("/"):
                 typed_name["value"] = command[2:]
-        if "c:840,768" in commands and typed_name["value"] is not None:
+        if commands == ("kp:return",) and typed_name["value"] is not None:
             artifact = os.path.join(staging_dir, f"{typed_name['value']}.aif")
             with open(artifact, "wb") as handle:
                 handle.write(b"bounce")
@@ -81,7 +82,7 @@ class LogicBounceMainTests(unittest.TestCase):
                     source_paths.append(path)
 
             def send(*commands):
-                if "c:840,768" in commands:
+                if commands == ("kp:return",):
                     clock["fired"] = clock["now"]
                     if temporary:
                         with open(temporary_path, "wb") as artifact:
@@ -322,7 +323,7 @@ class LogicBounceMainTests(unittest.TestCase):
             stdout = io.StringIO()
 
             def fake_ui_events(*commands):
-                return "c:840,768" not in commands
+                return commands != ("kp:return",)
 
             with (
                 mock.patch.object(sys, "argv", argv),

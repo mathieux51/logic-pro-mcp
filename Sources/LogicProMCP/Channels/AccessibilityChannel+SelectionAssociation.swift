@@ -117,6 +117,8 @@ extension AccessibilityChannel {
             // The existing foreground AX probe requires this CLI process's
             // window-server connection; a missing/foreign PID still refuses.
             _ = logic.onScreenWindowList()
+            Self.focusSelectedHeaderIfFocusIsElsewhere(window: window, logic: logic)
+            Self.logEntryDiagnostics(window: window, logic: logic)
             guard (try? SessionPopulationObservation.requireOwnedAcquisition()) != nil,
                   let pid = logic.logicProPID(), let app = AXLogicProElements.appRoot(runtime: logic),
                   let title = AXHelpers.getTitle(window, runtime: logic.ax),
@@ -199,6 +201,75 @@ extension AccessibilityChannel {
             }
             guard permitsRead(), AXHelpers.isAttributeSettable(rail, kAXSelectedChildrenAttribute as String,
                 runtime: logic.ax) == true else { return nil }
+        }
+
+        /// Fork: a click in the Tracks area (drawing automation, selecting a region) leaves keyboard
+        /// focus there, and entry needs it on the header rail or a Mixer strip. Move it to the one
+        /// selected header, which is what a person would click. Nothing else changes: the selection,
+        /// the viewport and the transport are read afterwards by the unchanged guards above.
+        private static func focusSelectedHeaderIfFocusIsElsewhere(window: AXUIElement,
+                                                                  logic: AXLogicProElements.Runtime) {
+            guard let app = AXLogicProElements.appRoot(runtime: logic),
+                  let rail = AXLogicProElements.uniqueTrackHeaderRail(in: window, runtime: logic),
+                  let railPath = path(rail, to: window, ax: logic.ax),
+                  case .read(let headers) = AXLogicProElements.allTrackHeadersVerifiedRead(in: window, runtime: logic),
+                  let selected = exclusiveIndex(headers, ax: logic.ax) else { return }
+            // No focused element at all (left by a closed dialog such as Go to Position) or focus in
+            // the Tracks area both qualify; any other focus is left alone.
+            if let focus: AXUIElement = AXHelpers.getAttribute(app, kAXFocusedUIElementAttribute as String, runtime: logic.ax) {
+                guard !railPath.contains(where: { CFEqual($0, focus) }),
+                      AXHelpers.getAttribute(focus, kAXDescriptionAttribute as String, runtime: logic.ax) as String? == "Tracks contents"
+                else { return }
+            }
+            func focusDescription() -> String {
+                guard let focus: AXUIElement = AXHelpers.getAttribute(app, kAXFocusedUIElementAttribute as String, runtime: logic.ax)
+                else { return "nil" }
+                return AXHelpers.getAttribute(focus, kAXDescriptionAttribute as String, runtime: logic.ax) as String? ?? "?"
+            }
+            // A window that is not key has no focused element; make the project window key first.
+            let raised = AXHelpers.performAction(window, kAXRaiseAction as String, runtime: logic.ax)
+            let main = AXHelpers.setAttribute(window, kAXMainAttribute as String, kCFBooleanTrue, runtime: logic.ax)
+            let afterWindow = focusDescription()
+            let header = AXHelpers.setAttribute(headers[selected], kAXFocusedAttribute as String, kCFBooleanTrue, runtime: logic.ax)
+            let afterHeader = focusDescription()
+            var railSet = false
+            if afterHeader == "nil" || afterHeader == "Tracks contents" {
+                railSet = AXHelpers.setAttribute(rail, kAXFocusedAttribute as String, kCFBooleanTrue, runtime: logic.ax)
+            }
+            Log.info("Association entry: focus fix raised=\(raised) main=\(main) afterWindow=\(afterWindow) header=\(header) afterHeader=\(afterHeader) rail=\(railSet) final=\(focusDescription())", subsystem: "ax")
+        }
+
+        /// TEMP (fork debugging): which entry precondition refuses. Read-only.
+        private static func logEntryDiagnostics(window: AXUIElement, logic: AXLogicProElements.Runtime) {
+            var notes: [String] = []
+            notes.append("owned=\((try? SessionPopulationObservation.requireOwnedAcquisition()) != nil)")
+            guard let app = AXLogicProElements.appRoot(runtime: logic) else {
+                Log.info("Association entry: \(notes) app=nil", subsystem: "ax"); return
+            }
+            guard let rail = AXLogicProElements.uniqueTrackHeaderRail(in: window, runtime: logic) else {
+                Log.info("Association entry: \(notes) rail=nil", subsystem: "ax"); return
+            }
+            guard case .read(let headers) = AXLogicProElements.allTrackHeadersVerifiedRead(in: window, runtime: logic) else {
+                Log.info("Association entry: \(notes) headers=unread", subsystem: "ax"); return
+            }
+            notes.append("headers=\(headers.count)")
+            notes.append("exclusive=\(String(describing: exclusiveIndex(headers, ax: logic.ax)))")
+            guard let focus: AXUIElement = AXHelpers.getAttribute(app, kAXFocusedUIElementAttribute as String, runtime: logic.ax) else {
+                Log.info("Association entry: \(notes) focus=nil", subsystem: "ax"); return
+            }
+            notes.append("focusRole=\(AXHelpers.getAttribute(focus, kAXRoleAttribute as String, runtime: logic.ax) as String? ?? "?")")
+            notes.append("focusDesc=\(AXHelpers.getAttribute(focus, kAXDescriptionAttribute as String, runtime: logic.ax) as String? ?? "?")")
+            let railPath = path(rail, to: window, ax: logic.ax)
+            notes.append("railPath=\(railPath?.count ?? -1)")
+            notes.append("focusInRail=\(railPath?.contains { CFEqual($0, focus) } ?? false)")
+            let parent: AXUIElement? = AXHelpers.getAttribute(focus, kAXParentAttribute as String, runtime: logic.ax)
+            if let parent {
+                let strips = AXLogicProElements.mixerChannelStripsIfCompletelyRead(in: parent, runtime: logic.ax)
+                notes.append("parentStrips=\(strips?.strips.count ?? -1)")
+            }
+            notes.append("viewport=\(viewport(window, ax: logic.ax) != nil)")
+            notes.append("railSelSettable=\(String(describing: AXHelpers.isAttributeSettable(rail, kAXSelectedChildrenAttribute as String, runtime: logic.ax)))")
+            Log.info("Association entry: \(notes.joined(separator: " "))", subsystem: "ax")
         }
 
         private static func entryMixer(focus: AXUIElement, window: AXUIElement,

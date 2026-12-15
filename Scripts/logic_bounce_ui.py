@@ -69,6 +69,7 @@ MODIFIER_FLAGS: Final[dict[str, int]] = {
 }
 KEY_CODES: Final[dict[str, int]] = {
     "a": 0x00,
+    "g": 0x05,
     "delete": 0x33,
     "return": 0x24,
     "enter": 0x24,

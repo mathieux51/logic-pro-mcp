@@ -237,6 +237,11 @@ actor StateCache {
     /// Lower-row counterpart: Plug-in Edit view shows parameter VALUES on the lower row, so a
     /// V-Pot tick is confirmed by this number moving, whatever the redrawn text says.
     private(set) var mcuLowerRowWriteSequence: UInt64 = 0
+    /// Callers suspended until the next LCD write (either row), resumed by `updateMCUDisplayRow`.
+    private var mcuDisplayWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    /// Assignment button LEDs (Track, Send, Pan, Plug-in, EQ, Instrument) as Logic last lit them,
+    /// keyed by note number. Absent means Logic has not reported that LED on this server.
+    private(set) var mcuAssignmentLEDs: [UInt8: Bool] = [:]
     private var projectEpoch: UInt64 = 0
     private var tracksProjectIdentity: ProjectIdentity?
     private var regionsProjectIdentity: ProjectIdentity?
@@ -1096,6 +1101,35 @@ actor StateCache {
             mcuDisplay.lowerRow = String(row)
             mcuLowerRowWriteSequence &+= 1
         }
+        if !mcuDisplayWaiters.isEmpty {
+            let waiters = mcuDisplayWaiters
+            mcuDisplayWaiters.removeAll()
+            for continuation in waiters.values { continuation.resume(returning: true) }
+        }
+    }
+
+    /// Suspends until either LCD row is written after the given counters, or `timeout` seconds
+    /// pass. Returns at once when a write already happened, so a caller that read the counters,
+    /// sent a press and then asked cannot miss a redraw that landed in between.
+    func waitForMCUDisplayWrite(afterUpper: UInt64, afterLower: UInt64, timeout: Double) async -> Bool {
+        if mcuUpperRowWriteSequence != afterUpper || mcuLowerRowWriteSequence != afterLower { return true }
+        guard timeout > 0 else { return false }
+        let id = UUID()
+        return await withCheckedContinuation { continuation in
+            mcuDisplayWaiters[id] = continuation
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                await self?.expireMCUDisplayWaiter(id)
+            }
+        }
+    }
+
+    private func expireMCUDisplayWaiter(_ id: UUID) {
+        mcuDisplayWaiters.removeValue(forKey: id)?.resume(returning: false)
+    }
+
+    func updateMCUAssignmentLED(note: UInt8, on: Bool) {
+        mcuAssignmentLEDs[note] = on
     }
 
     /// Both LCD rows with their write counters, read in one actor hop.

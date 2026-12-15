@@ -226,6 +226,7 @@ extension OperationRegistry {
                 "tolerance": .enforced(.number, .double(0.1)),
                 "strip": index(),
                 "choice": .unconstrained("read as text and matched against the parameter's displayed list values", sample: .string("Hall")),
+                "changes": .enforced(.array, .array([.object(["param": "Ratio", "value": .int(4)])])),
             ], required: [["insert"]]),
             "mixer.insert_plugin": .init(params: [
                 "track": index(), "track_index": index(), "index": index(),

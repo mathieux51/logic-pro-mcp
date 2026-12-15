@@ -250,6 +250,10 @@ actor ChannelRouter {
 
     /// Endpoint publication is an explicit setup side effect, or a reached MCU write rung.
     /// It is not feedback proof: callers still perform the ordinary channel readiness check.
+    /// How long a freshly published MCU port waits for Logic's first feedback. Short enough to
+    /// leave room inside a 25 s operation deadline.
+    static let mcuFirstFeedbackWait: TimeInterval = 12
+
     func startMCUForUse() async -> String? {
         guard !stopping, Self.mcuUsePermitted else { return "MCU startup cancelled or ownership expired" }
         guard mcuDeferred else { return nil }
@@ -512,6 +516,14 @@ actor ChannelRouter {
                     }
                     lastError = "Channel MCU: \(failure)"
                     continue
+                }
+                // The port was just published. An already-configured Logic finds it on its own and
+                // starts sending feedback (measured 2026-12-10: under 10 s after a server restart),
+                // so wait for that instead of refusing at once and sending the caller to the
+                // Setup window. A Logic with no surface bound still ends in the refusal below.
+                let deadline = Date().addingTimeInterval(Self.mcuFirstFeedbackWait)
+                while Date() < deadline, !(await channel.healthCheck()).available {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
                 }
             }
 

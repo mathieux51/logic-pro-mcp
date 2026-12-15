@@ -89,6 +89,8 @@ struct SystemDispatcher: OperationTraceDispatching {
     /// valid value shortens the REAL `runWithDeadline` deadline so a genuine
     /// timeout can be exercised on the actual path (no injected sleep or seam).
     static let setupDeadlineEnvVar = "LOGIC_PRO_MCP_SETUP_DEADLINE_MS"
+    /// Feedback younger than this proves a bound surface without opening the Setup window.
+    static let setupFreshFeedbackWindow: TimeInterval = 5
 
     enum SetupDeadlineOverride: Equatable {
         case unset
@@ -928,6 +930,24 @@ struct SystemDispatcher: OperationTraceDispatching {
                     error: .portUnavailable, hint: failure,
                     extras: ["stage": "mcu_start", "write_attempted": false]
                 ), isError: true), traceID: csTraceID)
+            }
+            // Fast path: MCU feedback that arrived on this server's port within the last few
+            // seconds already proves Logic has a Mackie Control surface bound to it, which is the
+            // same fact the GUI drive below would end up verifying. Skip the Setup window then.
+            let csConnection = await cache.getMCUConnection()
+            if csConnection.isConnected, let at = csConnection.lastFeedbackAt,
+               Date().timeIntervalSince(at) < Self.setupFreshFeedbackWindow {
+                return await finalizeTrace(toolTextResult(HonestContract.encodeStateA(extras: [
+                    "write_source": "fresh_mcu_feedback",
+                    "configuration_write_attempted": false,
+                    "setup_window_opened": false,
+                    "device_model": ControlSurfaceSetup.model,
+                    "port_name": ControlSurfaceSetup.portName,
+                    "mcu_effect_observed": true,
+                    "feedback_age_ms": Int(Date().timeIntervalSince(at) * 1000),
+                    "detail": "Logic sent MCU feedback to this server's port moments ago, so the control "
+                        + "surface is installed and bound. The Setup window was not opened and nothing was written.",
+                ])), traceID: csTraceID)
             }
             let csResult: CallTool.Result
             // The feedback instant BEFORE the drive. `isConnected` alone would be satisfied by a

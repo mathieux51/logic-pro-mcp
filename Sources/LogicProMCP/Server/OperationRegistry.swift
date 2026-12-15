@@ -610,7 +610,7 @@ enum OperationRegistry {
         (.mixerBank, "bank", .none, .none, ["count", "direction"]),
         // Plug-in parameter edit through Mackie Control Plug-in Edit view, addressed by MCU bank
         // strip and insert slot. Without `value` it only reports the parameter pages.
-        (.mixerMCUPluginParam, "mcu_plugin_param", .none, .none, ["choice", "insert", "param", "strip", "tolerance", "value"]),
+        (.mixerMCUPluginParam, "mcu_plugin_param", .none, .none, ["changes", "choice", "insert", "param", "strip", "tolerance", "value"]),
         // #291 R2: one strip's output to one exact destination, read back from the same strip.
         // Target-bearing (`target_ref` from logic://tracks or logic://mixer, or `track`), and a
         // reversible write -- the reply carries the observed `before` -- so it joins the

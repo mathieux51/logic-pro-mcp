@@ -125,6 +125,9 @@ actor MCUFeedbackParser {
                     $0.selectionReadback = nil
                 }
             }
+        case .assignTrack, .assignSend, .assignPan, .assignPlugin, .assignEQ, .assignInstrument:
+            // Logic lights the active assignment mode; Plug-in edits read it to skip a reset.
+            await cache.updateMCUAssignmentLED(note: button.function.rawValue, on: button.on)
         default:
             break
         }

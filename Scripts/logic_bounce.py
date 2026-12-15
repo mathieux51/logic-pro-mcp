@@ -47,6 +47,9 @@ BOUNCE_HELPER_BUDGET_SECONDS = 280.0
 BOUNCE_AUDIO_SUFFIXES = {".wav", ".wave", ".aif", ".aiff", ".aifc", ".m4a", ".mp3"}
 
 
+MTIME_GRANULARITY_SEC = 2.0
+
+
 def unique_staging_name(name: str) -> str:
     return f"{name}--lpmcp-{uuid.uuid4().hex[:8]}"
 
@@ -60,7 +63,10 @@ def fresh_staged_file(path: str, staging_dir: str, min_mtime: float) -> bool:
         return False
     if path_dir != staged_dir or os.path.islink(path) or not os.path.isfile(path):
         return False
-    return path_mtime >= min_mtime
+    # File systems truncate timestamps (nanoseconds on APFS, 1-2 s on HFS+/exFAT), so a file
+    # written right after `min_mtime` can read slightly before it. The staged name carries a
+    # unique random suffix, so the slack cannot admit a stale file.
+    return path_mtime >= min_mtime - MTIME_GRANULARITY_SEC
 
 
 def find_staged_artifact(staging_dir: str, staged_name: str, min_mtime: float) -> Optional[str]:
@@ -199,73 +205,57 @@ def main() -> int:
         result["success"] = False
         result["error"] = "bounce_confirm_button_not_found"
         print(json.dumps(result)); return 1
-    time.sleep(2.5)
-    result["save_panel_present"] = save_panel_present()
+    # The save panel usually appears within a fraction of a second; poll instead of a fixed wait.
+    panel_deadline = time.monotonic() + 5.0
+    result["save_panel_present"] = False
+    while time.monotonic() < panel_deadline:
+        if save_panel_present():
+            result["save_panel_present"] = True
+            break
+        time.sleep(0.25)
     if not result["save_panel_present"]:
         result["success"] = False
         result["error"] = "bounce_save_panel_did_not_appear"
         result.update(bounce_focus_diagnostics())
         print(json.dumps(result)); return 1
 
-    # 4. read the save-panel window frame
-    pos = logic_process_osa("get position of front window", timeout_sec=OSA_TIMEOUT_SEC)
-    size = logic_process_osa("get size of front window", timeout_sec=OSA_TIMEOUT_SEC)
-    try:
-        ox, oy = [int(v.strip()) for v in pos.split(",")]
-        w, h = [int(v.strip()) for v in size.split(",")]
-    except (TypeError, ValueError):
-        result["success"] = False
-        result["error"] = f"could_not_read_save_panel_frame pos={pos!r} size={size!r}"
-        print(json.dumps(result)); return 1
-    result["panel_frame"] = [ox, oy, w, h]
-
     staged_name = unique_staging_name(target_name)
 
-    # 5. set a clean Save As name (offsets calibrated live against the standard
-    # Logic 12.2 bounce save panel: frame [520,142,880,604] -> field (1040,196))
-    saveas = (ox + int(0.591 * w), oy + 54)
-    if not send_ui_events(f"c:{saveas[0]},{saveas[1]}"):
+    # 4-6. Keyboard only. The earlier clicks used offsets calibrated on Logic 12.2's panel
+    # (name field at 59% of the width, a sidebar Favorite, the default button 60 px from the
+    # corner); on Logic 13.0 they missed and the panel stayed open (measured 2026-12-10). The
+    # panel opens with the Save As field focused: select it, type the name, then move the panel
+    # to the staging folder through its own Go to Folder sheet.
+    for step, events in (
+        ("save_panel_name_select_failed", ("kd:cmd", "t:a", "ku:cmd")),
+        ("save_panel_name_clear_failed", ("kp:delete",)),
+        ("save_panel_name_type_failed", (f"t:{staged_name}",)),
+        ("save_panel_go_to_folder_failed", ("kd:cmd", "kd:shift", "t:g", "ku:shift", "ku:cmd")),
+    ):
+        if not send_ui_events(*events):
+            result["success"] = False
+            result["error"] = step
+            print(json.dumps(result)); return 1
+        time.sleep(0.25)
+    time.sleep(0.5)
+    # The sheet opens with the previous path in its field, not always selected; typing after it
+    # leaves an invalid path and the panel stays in the last-used folder (measured 2026-12-14).
+    if not send_ui_events("kd:cmd", "t:a", "ku:cmd", "kp:delete", f"t:{args.staging}", "kp:return"):
         result["success"] = False
-        result["error"] = "save_panel_name_click_failed"
+        result["error"] = "save_panel_destination_type_failed"
         print(json.dumps(result)); return 1
-    time.sleep(0.4)
-    if not send_ui_events("kd:cmd", "t:a", "ku:cmd"):
-        result["success"] = False
-        result["error"] = "save_panel_name_select_failed"
-        print(json.dumps(result)); return 1
-    time.sleep(0.2)
-    if not send_ui_events("kp:delete"):
-        result["success"] = False
-        result["error"] = "save_panel_name_clear_failed"
-        print(json.dumps(result)); return 1
-    time.sleep(0.2)
-    if not send_ui_events(f"t:{staged_name}"):
-        result["success"] = False
-        result["error"] = "save_panel_name_type_failed"
-        print(json.dumps(result)); return 1
-    time.sleep(0.4)
+    time.sleep(0.75)
 
-    # 6. Legacy staging-Favorite click. Its row varies by host, so this click
-    # does not establish the destination; recovery below observes the actual file.
-    downloads = (ox + 86, oy + 184)
-    if not send_ui_events(f"c:{downloads[0]},{downloads[1]}"):
-        result["success"] = False
-        result["error"] = "save_panel_staging_sidebar_click_failed"
-        print(json.dumps(result)); return 1
-    time.sleep(1.0)
-
-    # 7. clear any prior staged artifact, then click the Bounce default button
-    # (bottom-right corner of the panel: frame +(w-60, h-32) -> (1340,714)).
+    # 7. clear any prior staged artifact, then press Return for the panel's default Bounce button.
     staged = os.path.join(args.staging, f"{staged_name}.aif")
     if os.path.exists(staged):
         os.remove(staged)
-    bounce_btn = (ox + w - 60, oy + h - 32)
     if time.monotonic() >= helper_deadline:
         result["success"] = False
         result["error"] = "bounce_helper_deadline_exhausted_before_write"
         print(json.dumps(result)); return 1
     bounce_started_at = time.time()
-    if not send_ui_events(f"c:{bounce_btn[0]},{bounce_btn[1]}"):
+    if not send_ui_events("kp:return"):
         result["success"] = False
         result["error"] = "bounce_button_click_failed"
         print(json.dumps(result)); return 1

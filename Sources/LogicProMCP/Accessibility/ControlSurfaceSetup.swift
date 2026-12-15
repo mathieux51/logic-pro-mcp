@@ -95,6 +95,10 @@ enum ControlSurfaceSetup {
         var addPressed = false
         /// The `Model:` reading AFTER `Add` — the observed proof an install landed.
         var modelAfterInstall: String?
+        /// Logic asked whether to add a second device after `Add`: one is installed but was not
+        /// selected in the Setup window, so its Model and port rows were not shown.
+        var existingDevicePromptSeen = false
+        var existingDevicePromptCancelled = false
         var outputPortBefore: String?
         var outputPortAfter: String?
         var inputPortBefore: String?
@@ -119,6 +123,10 @@ enum ControlSurfaceSetup {
                 out["selection_readback"] = selectionReadback
                 out["add_pressed"] = addPressed
                 if let modelAfterInstall { out["model_after_install"] = modelAfterInstall }
+            }
+            if existingDevicePromptSeen {
+                out["existing_device_prompt_seen"] = true
+                out["existing_device_prompt_cancelled"] = existingDevicePromptCancelled
             }
             if let outputPortBefore { out["output_port_before"] = outputPortBefore }
             if let outputPortAfter { out["output_port_after"] = outputPortAfter }
@@ -233,8 +241,12 @@ enum ControlSurfaceSetup {
 
         if installedModel != model {
             guard case .success = installDevice(setup: setup, runtime: runtime, evidence: &evidence) else {
+                if evidence.existingDevicePromptSeen {
+                    evidence.setupWindowClosed = closeWindowAndConfirm(setup, runtime: runtime)
+                }
                 return .failed(
-                    stage: evidence.addPressed ? "confirm_install" : "install_device",
+                    stage: evidence.existingDevicePromptSeen ? "existing_device_unselected"
+                        : evidence.addPressed ? "confirm_install" : "install_device",
                     hint: installFailureHint(evidence),
                     evidence)
             }
@@ -437,15 +449,46 @@ enum ControlSurfaceSetup {
             _ = closeWindowAndConfirm(picker, runtime: runtime)
             return .failure
         }
+        let windowsBeforeAdd = windows(runtime: runtime)
         _ = AXHelpers.performAction(add, kAXPressAction as String, runtime: runtime.ax)
         evidence.addPressed = true
         runtime.sleep(1.5)
+
+        // The Setup window shows no Model row until a device icon is SELECTED, so an installed but
+        // unselected Mackie Control reads as "no device" and lands here. Logic then asks whether to
+        // add a second one. Never answer OK: cancel it, so the alert does not stay over Logic, and
+        // report the existing device.
+        if let prompt = duplicateDevicePrompt(after: windowsBeforeAdd, runtime: runtime) {
+            if let cancel: AXUIElement = AXHelpers.getAttribute(prompt, kAXCancelButtonAttribute as String, runtime: runtime.ax) {
+                _ = AXHelpers.performAction(cancel, kAXPressAction as String, runtime: runtime.ax)
+                runtime.sleep(0.5)
+            }
+            evidence.existingDevicePromptSeen = true
+            evidence.existingDevicePromptCancelled = !windows(runtime: runtime).contains { CFEqual($0, prompt) }
+            _ = closeWindowAndConfirm(picker, runtime: runtime)
+            return .failure
+        }
 
         // The proof the install landed is the Setup window naming the model — not the press's
         // return code, which is `.success` on presses that do nothing.
         evidence.modelAfterInstall = labelledValue(in: setup, label: AXLocalePolicy.controlSurfaceModelLabel, runtime: runtime)
         _ = closeWindowAndConfirm(picker, runtime: runtime)
         return evidence.modelAfterInstall == model ? .success : .failure
+    }
+
+    /// A dialog that appeared after `Add` and names the model in its text: Logic's "There is
+    /// already a Mackie Control. Do you want to add a Mackie Control #2?" prompt.
+    private static func duplicateDevicePrompt(after before: [AXUIElement], runtime: Runtime) -> AXUIElement? {
+        windows(runtime: runtime).first { w in
+            guard !before.contains(where: { CFEqual($0, w) }),
+                  AXHelpers.getAttribute(w, kAXSubroleAttribute as String, runtime: runtime.ax) as String? == "AXDialog" else {
+                return false
+            }
+            return descendants(of: w, depth: 3, runtime: runtime).contains {
+                AXHelpers.getRole($0, runtime: runtime.ax) == kAXStaticTextRole as String
+                    && ((AXHelpers.getValue($0, runtime: runtime.ax) as? String)?.contains(model) ?? false)
+            }
+        }
     }
 
     static func rowMatchesDevice(_ row: AXUIElement, runtime: Runtime) -> Bool {
@@ -654,6 +697,12 @@ enum ControlSurfaceSetup {
         if let n = e.deviceRowMatches, n != 1 {
             return "The Install window listed \(n) rows for \"\(manufacturer)\" / \"\(model)\"; "
                 + "this server acts only on exactly one."
+        }
+        if e.existingDevicePromptSeen {
+            return "A \"\(model)\" is already installed, but it was not selected in the Setup window, "
+                + "so its Model and port rows were not shown. Logic's prompt to add a second one was "
+                + (e.existingDevicePromptCancelled ? "cancelled" : "NOT confirmed closed; clear it in Logic")
+                + ". Click the \"\(model)\" icon in Logic Pro > Control Surfaces > Setup, then run setup again."
         }
         if e.addPressed {
             return "Add was pressed but the Setup window still reads "
